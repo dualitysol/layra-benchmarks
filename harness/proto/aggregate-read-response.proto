@@ -1,0 +1,24 @@
+syntax = "proto3";
+package benchmark.harness;
+
+// Tenant-wide aggregate read behind an RBAC guard (bitmask permission
+// check + HMAC-signed identity token). No request body — the tenant
+// comes from the verified caller identity, same shape as a guarded
+// multi-metric dashboard read. Layout: 1 uint32 + 14 doubles = 116 bytes.
+message AggregateReadResponse {
+  uint32 found = 1;
+  double as_of_ms = 2;
+  double metric_a_total = 3;
+  double metric_a_count = 4;
+  double metric_a_avg   = 5;
+  double metric_a_max   = 6;
+  double metric_a_ema   = 7;
+  double metric_a_rate  = 8;
+  double metric_b_count = 9;
+  double metric_b_rate  = 10;
+  double metric_c_count = 11;
+  double metric_c_rate  = 12;
+  double metric_d_count = 13;
+  double metric_d_total = 14;
+  double metric_d_rate  = 15;
+}

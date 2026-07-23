@@ -1,0 +1,20 @@
+syntax = "proto3";
+package benchmark.harness;
+
+// A single entity's feature vector, read from an in-memory pre-computed
+// state store (no computation on the request path). No RBAC guard —
+// isolates raw dispatch/serialization cost. Layout: 1 uint32 + 10
+// doubles = 84 bytes.
+message EntityLookupResponse {
+  uint32 found        = 1;
+  double updates      = 2;
+  double first_seen_ms = 3;
+  double last_seen_ms  = 4;
+  double metric_a_total = 5;
+  double metric_a_avg   = 6;
+  double metric_a_max   = 7;
+  double metric_a_count = 8;
+  double metric_a_spread = 9;
+  double metric_a_baseline = 10;
+  double metric_a_rate  = 11;
+}

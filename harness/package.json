@@ -1,0 +1,22 @@
+{
+  "name": "layra-private-benchmark-harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start:http": "node --import tsx src/main-http.ts",
+    "start:ws": "node --import tsx src/main-ws.ts"
+  },
+  "dependencies": {
+    "@layra/http": "git+ssh://git@github.com/layrajs/http.git#v0.1.2",
+    "@layra/proto": "git+ssh://git@github.com/layrajs/proto.git#v0.1.2",
+    "@layra/rbac": "git+ssh://git@github.com/layrajs/rbac.git#v0.1.2",
+    "@layra/server": "git+ssh://git@github.com/layrajs/server.git#v0.1.2",
+    "@layra/uws": "git+ssh://git@github.com/layrajs/uws.git#v0.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "tsx": "4.23.1",
+    "typescript": "5.9.3"
+  }
+}

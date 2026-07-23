@@ -1,0 +1,105 @@
+name: benchmark (github-hosted)
+
+# Runs on GitHub-hosted runners (2 cores / 7GB RAM) — resource-constrained,
+# so this tier only covers throughput RPS comparisons, not massive
+# connection-count tests (see benchmark-selfhosted.yml for those).
+#
+#   HTTP: Layra (@layra/http, node:http)      vs NestJS + Fastify
+#   WS:   Layra (@layra/uws state-push)       vs NestJS + Fastify + @fastify/websocket
+#
+# Needs a repository secret LAYRAJS_CI_TOKEN — a GitHub PAT with read access
+# to the private layrajs/* package repos (proto, rbac, server, http, uws).
+# The harness's package.json depends on them via git+ssh URLs; this workflow
+# rewrites those to authenticated https URLs for the duration of the job.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Authenticate git for private layrajs/* packages
+        run: |
+          git config --global url."https://x-access-token:${{ secrets.LAYRAJS_CI_TOKEN }}@github.com/layrajs/".insteadOf "ssh://git@github.com/layrajs/"
+          git config --global url."https://x-access-token:${{ secrets.LAYRAJS_CI_TOKEN }}@github.com/layrajs/".insteadOf "git@github.com:layrajs/"
+
+      - name: Install harness deps
+        working-directory: harness
+        run: npm ci
+
+      - name: Install nestjs-server deps
+        working-directory: nestjs-server
+        run: npm ci
+
+      - name: Install bench deps
+        working-directory: bench
+        run: npm ci
+
+      - name: Start Layra harness (HTTP transport, @layra/http)
+        working-directory: harness
+        run: |
+          nohup npm run start:http > ../harness-http.log 2>&1 &
+          sleep 3
+
+      - name: Start Layra harness (WS transport, @layra/uws)
+        working-directory: harness
+        run: |
+          nohup npm run start:ws > ../harness-ws.log 2>&1 &
+          sleep 3
+
+      - name: Start NestJS + Fastify (HTTP + /stream WS)
+        working-directory: nestjs-server
+        run: |
+          nohup npm run start > ../nest.log 2>&1 &
+          sleep 3
+
+      - name: Run HTTP benchmark (guarded + unguarded)
+        working-directory: bench
+        run: node bench-http.mjs | tee ../bench-http-output.txt
+
+      - name: Run WS benchmark (guarded + unguarded, churn + sustained)
+        working-directory: bench
+        run: node bench-ws.mjs | tee ../bench-ws-output.txt
+
+      - name: Print event-loop / GC / memory metrics (Layra HTTP)
+        if: always()
+        run: |
+          echo "::group::Layra @layra/http — perf snapshots"
+          grep '\[perf:' harness-http.log || echo "no perf snapshots captured"
+          echo "::endgroup::"
+
+      - name: Print event-loop / GC / memory metrics (Layra WS)
+        if: always()
+        run: |
+          echo "::group::Layra @layra/uws — perf snapshots"
+          grep '\[perf:' harness-ws.log || echo "no perf snapshots captured"
+          echo "::endgroup::"
+
+      - name: Print event-loop / GC / memory metrics (NestJS + Fastify)
+        if: always()
+        run: |
+          echo "::group::NestJS + Fastify — perf snapshots"
+          grep '\[perf:' nest.log || echo "no perf snapshots captured"
+          echo "::endgroup::"
+
+      - name: Upload results + logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-hosted-results
+          path: |
+            bench/results/*.json
+            bench-http-output.txt
+            bench-ws-output.txt
+            harness-http.log
+            harness-ws.log
+            nest.log

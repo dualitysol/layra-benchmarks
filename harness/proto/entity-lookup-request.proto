@@ -1,0 +1,7 @@
+syntax = "proto3";
+package benchmark.harness;
+
+// Request: entity id lookup key. Fixed-width: 1 + 64 bytes.
+message EntityLookupRequest {
+  string entity_id = 1; // @maxLen(64)
+}

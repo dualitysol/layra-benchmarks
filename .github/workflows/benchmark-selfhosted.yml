@@ -1,0 +1,127 @@
+name: benchmark (self-hosted)
+
+# Runs everything from benchmark-hosted.yml PLUS what needs real hardware
+# (GitHub-hosted runners: 2 cores / 7GB RAM — not enough headroom for a
+# 200k-connection client + 8 sharded server instances):
+#
+#   - WS connection-scale: how many concurrent authenticated connections
+#     Layra (@layra/uws) holds on one core, 0 failures (target 200k,
+#     override via workflow_dispatch input for 500k+ if the runner has
+#     the RAM/fds for it).
+#   - 3-way WS comparison: Layra (@layra/uws) vs NestJS+Fastify+ws
+#     (@fastify/websocket) vs NestJS+Fastify+uWestJS (uWebSockets.js) —
+#     isolates transport (uWS vs `ws` library) from framework/RBAC cost.
+#
+# NOTE: draft, not yet active. The self-hosted runner registered on this
+# GitHub account is currently scoped to a different org than this repo
+# lives under — needs a runner registered to this repo/org before this
+# workflow can run. Once that's sorted, remove this note and the
+# `if: false` guard below (or just delete the guard job).
+
+on:
+  workflow_dispatch:
+    inputs:
+      connection_target:
+        description: 'Concurrent WS connections to hold (sharded across ports)'
+        required: false
+        default: '200000'
+      connection_ports:
+        description: 'Number of sharded destination ports'
+        required: false
+        default: '8'
+
+jobs:
+  compare:
+    runs-on: [self-hosted]
+    if: false # remove once the runner is registered to this repo/org
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Authenticate git for private layrajs/* packages
+        run: |
+          git config --global url."https://x-access-token:${{ secrets.LAYRAJS_CI_TOKEN }}@github.com/layrajs/".insteadOf "ssh://git@github.com/layrajs/"
+          git config --global url."https://x-access-token:${{ secrets.LAYRAJS_CI_TOKEN }}@github.com/layrajs/".insteadOf "git@github.com:layrajs/"
+
+      - name: Install deps (harness, nestjs-server, bench)
+        run: |
+          cd harness && npm ci && cd ..
+          cd nestjs-server && npm ci && cd ..
+          cd bench && npm ci && cd ..
+
+      - name: Start Layra harness — HTTP (@layra/http)
+        working-directory: harness
+        run: |
+          nohup npm run start:http > ../harness-http.log 2>&1 &
+          sleep 3
+
+      - name: Start Layra harness — WS (@layra/uws), single instance for the 3-way comparison
+        working-directory: harness
+        run: |
+          nohup npm run start:ws > ../harness-ws.log 2>&1 &
+          sleep 3
+
+      - name: Start NestJS + Fastify + ws
+        working-directory: nestjs-server
+        run: |
+          nohup npm run start > ../nest-fastify-ws.log 2>&1 &
+          sleep 3
+
+      - name: Start NestJS + Fastify + uWestJS
+        working-directory: nestjs-server
+        run: |
+          nohup npm run start:uwestjs > ../nest-uwestjs.log 2>&1 &
+          sleep 3
+
+      - name: Run HTTP benchmark
+        working-directory: bench
+        run: node bench-http.mjs | tee ../bench-http-output.txt
+
+      - name: Run WS benchmark (2-way, Layra vs Nest+Fastify+ws)
+        working-directory: bench
+        run: node bench-ws.mjs | tee ../bench-ws-output.txt
+
+      - name: Run WS benchmark (3-way, adds Nest+uWestJS)
+        working-directory: bench
+        run: node bench-ws-selfhosted.mjs | tee ../bench-ws-selfhosted-output.txt
+
+      - name: Stop single-instance WS harness (scale test needs 8 sharded instances)
+        run: pkill -f "main-ws.ts" || true
+
+      - name: Start 8 sharded Layra WS instances (ports 4001-4008)
+        working-directory: harness
+        run: |
+          for p in 4001 4002 4003 4004 4005 4006 4007 4008; do
+            WS_PORT=$p nohup npm run start:ws > ../harness-ws-$p.log 2>&1 &
+          done
+          sleep 5
+
+      - name: Run WS connection-scale test
+        working-directory: bench
+        env:
+          TARGET: ${{ github.event.inputs.connection_target || '200000' }}
+          PORTS: ${{ github.event.inputs.connection_ports || '8' }}
+        run: node bench-ws-scale.mjs | tee ../bench-ws-scale-output.txt
+
+      - name: Print event-loop / GC / memory metrics (all servers)
+        if: always()
+        run: |
+          for f in harness-http.log harness-ws.log nest-fastify-ws.log nest-uwestjs.log; do
+            echo "::group::perf snapshots — $f"
+            grep '\[perf:' "$f" || echo "no perf snapshots captured"
+            echo "::endgroup::"
+          done
+
+      - name: Upload results + logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-selfhosted-results
+          path: |
+            bench/results/*.json
+            bench-*-output.txt
+            harness-*.log
+            nest-*.log
