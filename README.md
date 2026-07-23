@@ -29,12 +29,10 @@ bench/             Load-test scripts (autocannon for HTTP, custom
 GitHub-hosted runners don't have the RAM/fd headroom for a 200k-connection
 client alongside 8 sharded server instances, so that test — and the
 uWestJS 3-way comparison, to keep the two tiers' scope distinct — is
-self-hosted-only. Self-hosted CI is currently a **draft** (`if: false`
-guard in the workflow): the self-hosted runner registered under this
-GitHub account is scoped to a different org than this repo, so it can't
-pick up jobs here yet. Everything in it has been run and verified
-locally on this machine — remove the guard once a runner is registered
-to this repo/org.
+self-hosted-only. It runs on a dedicated self-hosted runner
+(`dualitysol-benchmarks-runner`, label `benchmarks`) registered directly
+to this repo — separate from any runner registered to other orgs/repos
+on the same machine.
 
 Both tiers need a repository secret **`LAYRAJS_CI_TOKEN`** — a GitHub
 PAT with read access to the private `layrajs/*` package repos

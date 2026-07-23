@@ -12,11 +12,9 @@ name: benchmark (self-hosted)
 #     (@fastify/websocket) vs NestJS+Fastify+uWestJS (uWebSockets.js) —
 #     isolates transport (uWS vs `ws` library) from framework/RBAC cost.
 #
-# NOTE: draft, not yet active. The self-hosted runner registered on this
-# GitHub account is currently scoped to a different org than this repo
-# lives under — needs a runner registered to this repo/org before this
-# workflow can run. Once that's sorted, remove this note and the
-# `if: false` guard below (or just delete the guard job).
+# Runs on a dedicated self-hosted runner registered directly to this repo
+# (`dualitysol-benchmarks-runner`, label `benchmarks`) — separate from any
+# runner registered to other orgs/repos on this machine.
 
 on:
   workflow_dispatch:
@@ -32,8 +30,7 @@ on:
 
 jobs:
   compare:
-    runs-on: [self-hosted]
-    if: false # remove once the runner is registered to this repo/org
+    runs-on: [self-hosted, benchmarks]
     steps:
       - uses: actions/checkout@v4
 
