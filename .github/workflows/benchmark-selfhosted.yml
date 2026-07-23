@@ -31,6 +31,7 @@ on:
 jobs:
   compare:
     runs-on: [self-hosted, benchmarks]
+    environment: "Local Runner"
     steps:
       - uses: actions/checkout@v4
 
